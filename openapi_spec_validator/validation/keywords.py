@@ -1,3 +1,4 @@
+import re
 import string
 from collections.abc import Callable
 from collections.abc import Iterator
@@ -629,6 +630,28 @@ class PathsValidator(KeywordValidator):
         for url, path_item in paths.items():
             assert isinstance(url, str)
             yield from self.path_validator(url, path_item)
+
+
+class OpenAPIV3PathsValidator(PathsValidator):
+    # A path template parameter, such as {petId}.
+    PATH_PARAMETER = re.compile(r"\{[^{}]*\}")
+
+    def __call__(self, paths: SchemaPath) -> Iterator[ValidationError]:
+        yield from super().__call__(paths)
+
+        # "Templated paths with the same hierarchy but different templated
+        # names MUST NOT exist as they are identical."
+        seen: dict[str, str] = {}
+        for url, _ in paths.items():
+            assert isinstance(url, str)
+            template = self.PATH_PARAMETER.sub("{}", url)
+            if template in seen:
+                yield OpenAPIValidationError(
+                    f"Path '{url}' is identical to '{seen[template]}': "
+                    "templated paths must not differ only in parameter names"
+                )
+            else:
+                seen[template] = url
 
 
 class ComponentsValidator(KeywordValidator):

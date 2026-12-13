@@ -584,6 +584,70 @@ def test_oas2_oas3_duplicate_top_level_tags_are_invalid(spec, validator_cls):
     assert any(err.message == "Duplicate tag name 'pets'" for err in errors)
 
 
+def _templated_paths_spec(version, paths):
+    operation = {"responses": {"200": {"description": "ok"}}}
+    path_items = {}
+    for path, param in paths:
+        parameters = []
+        if param is not None:
+            parameters = [
+                {
+                    "name": param,
+                    "in": "path",
+                    "required": True,
+                    "schema": {"type": "string"},
+                }
+            ]
+        path_items[path] = {"parameters": parameters, "get": operation}
+    return {
+        "openapi": version,
+        "info": {"title": "Test Api", "version": "0.0.1"},
+        "paths": path_items,
+    }
+
+
+@pytest.mark.parametrize(
+    "version,validator_cls",
+    [
+        ("3.0.3", OpenAPIV30SpecValidator),
+        ("3.1.0", OpenAPIV31SpecValidator),
+        ("3.2.0", OpenAPIV32SpecValidator),
+    ],
+)
+def test_oas3_identical_templated_paths_are_invalid(version, validator_cls):
+    spec = _templated_paths_spec(
+        version, [("/pets/{petId}", "petId"), ("/pets/{name}", "name")]
+    )
+
+    errors = list(validator_cls(spec).iter_errors())
+
+    assert [err.message for err in errors] == [
+        "Path '/pets/{name}' is identical to '/pets/{petId}': "
+        "templated paths must not differ only in parameter names"
+    ]
+
+
+@pytest.mark.parametrize(
+    "version,validator_cls",
+    [
+        ("3.0.3", OpenAPIV30SpecValidator),
+        ("3.1.0", OpenAPIV31SpecValidator),
+        ("3.2.0", OpenAPIV32SpecValidator),
+    ],
+)
+def test_oas3_concrete_and_templated_paths_are_valid(version, validator_cls):
+    spec = _templated_paths_spec(
+        version,
+        [
+            ("/pets/{petId}", "petId"),
+            ("/pets/mine", None),
+            ("/pets/{petId}/photos", "petId"),
+        ],
+    )
+
+    assert list(validator_cls(spec).iter_errors()) == []
+
+
 @pytest.mark.network
 class TestRemoteOpenAPIv30Validator:
     REMOTE_SOURCE_URL = (
