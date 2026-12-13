@@ -94,9 +94,11 @@ class SpecValidator:
 
     @unwraps_iter
     def iter_errors(self) -> Iterable[ValidationError]:
-        if getattr(self, "_cached_errors", None) is None:
-            self._cached_errors = self._iter_errors()
-        return self._cached_errors
+        cached_errors = getattr(self, "_cached_errors", None)
+        if cached_errors is None:
+            cached_errors = self._iter_errors()
+            self._cached_errors = cached_errors
+        return cached_errors
 
 
 class OpenAPIV2SpecValidator(SpecValidator):
