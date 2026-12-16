@@ -1,5 +1,5 @@
 from os import path
-from pathlib import PurePath
+from pathlib import Path
 from urllib.parse import urlunparse
 
 import pytest
@@ -16,7 +16,7 @@ def spec_file_url(spec_file, schema="file"):
 def spec_from_file(spec_file):
     directory = path.abspath(path.dirname(__file__))
     path_full = path.join(directory, spec_file)
-    uri = PurePath(path_full).as_uri()
+    uri = Path(path_full).as_uri()
     return FilePathHandler()(uri)
 
 
