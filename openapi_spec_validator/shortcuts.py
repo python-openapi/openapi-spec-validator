@@ -73,11 +73,13 @@ def validate_spec(
     warnings.warn(
         "validate_spec shortcut is deprecated. Use validate instead.",
         DeprecationWarning,
+        stacklevel=2,
     )
     if validator is not None:
         warnings.warn(
             "validator parameter is deprecated. Use cls instead.",
             DeprecationWarning,
+            stacklevel=2,
         )
         return validator.validate(spec, base_uri=base_uri, spec_url=spec_url)
     if cls is None:
@@ -94,11 +96,13 @@ def validate_spec_url(
     warnings.warn(
         "validate_spec_url shortcut is deprecated. Use validate_url instead.",
         DeprecationWarning,
+        stacklevel=2,
     )
     if validator is not None:
         warnings.warn(
             "validator parameter is deprecated. Use cls instead.",
             DeprecationWarning,
+            stacklevel=2,
         )
         spec = all_urls_handler(spec_url)
         return validator.validate(spec, base_uri=spec_url)
