@@ -312,6 +312,74 @@ class TestSpecValidatorIterErrors:
             "was not resolved"
         )
 
+    @pytest.mark.parametrize(
+        "path,names",
+        [
+            ("/test/{id:int}", ["id:int"]),
+            ("/test/{id!r}", ["id!r"]),
+            ("/test/{file}.{ext}", ["file", "ext"]),
+        ],
+    )
+    def test_path_parameter_names_with_any_character(self, path, names):
+        spec = {
+            "openapi": "3.0.0",
+            "info": {
+                "title": "Test Api",
+                "version": "0.0.1",
+            },
+            "paths": {
+                path: {
+                    "get": {
+                        "responses": {
+                            "default": {
+                                "description": "default response",
+                            },
+                        },
+                        "parameters": [
+                            {
+                                "name": name,
+                                "in": "path",
+                                "required": True,
+                                "schema": {
+                                    "type": "string",
+                                },
+                            }
+                            for name in names
+                        ],
+                    },
+                },
+            },
+        }
+
+        errors = OpenAPIV30SpecValidator(spec).iter_errors()
+
+        assert list(errors) == []
+
+    @pytest.mark.parametrize("path", ["/test/{id", "/test/id}"])
+    def test_path_with_unmatched_brace(self, path):
+        spec = {
+            "openapi": "3.0.0",
+            "info": {
+                "title": "Test Api",
+                "version": "0.0.1",
+            },
+            "paths": {
+                path: {
+                    "get": {
+                        "responses": {
+                            "default": {
+                                "description": "default response",
+                            },
+                        },
+                    },
+                },
+            },
+        }
+
+        errors = OpenAPIV30SpecValidator(spec).iter_errors()
+
+        assert list(errors) == []
+
     def test_default_value_wrong_type(self):
         spec = {
             "openapi": "3.0.0",

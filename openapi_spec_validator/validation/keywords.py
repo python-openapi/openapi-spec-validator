@@ -1,5 +1,4 @@
 import re
-import string
 from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Mapping
@@ -477,6 +476,8 @@ class ResponsesValidator(KeywordValidator):
 
 
 class OperationValidator(KeywordValidator):
+    PATH_PARAMETER = re.compile(r"\{([^{}]+)\}")
+
     def __init__(self, registry: "KeywordValidatorRegistry"):
         super().__init__(registry)
 
@@ -548,9 +549,7 @@ class OperationValidator(KeywordValidator):
                 yield (param / "name").read_str()
 
     def _get_path_params_from_url(self, url: str) -> Iterator[str]:
-        formatter = string.Formatter()
-        path_params = [item[1] for item in formatter.parse(url)]
-        return filter(None, path_params)
+        return iter(self.PATH_PARAMETER.findall(url))
 
 
 class PathValidator(KeywordValidator):
