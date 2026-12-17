@@ -48,6 +48,7 @@ class SpecValidator:
             warnings.warn(
                 "spec_url parameter is deprecated. " "Use base_uri instead.",
                 DeprecationWarning,
+                stacklevel=2,
             )
             base_uri = spec_url
         self.base_uri = base_uri

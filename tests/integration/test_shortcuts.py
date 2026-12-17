@@ -305,3 +305,44 @@ class TestRemoteValidatev30SpecUrl:
         validate_url(spec_url, cls=OpenAPIV30SpecValidator)
         with pytest.warns(DeprecationWarning):
             validate_spec_url(spec_url, validator=openapi_v30_spec_validator)
+
+
+class TestDeprecationWarningsPointAtCaller:
+    spec = {
+        "openapi": "3.0.0",
+        "info": {"title": "Test", "version": "1.0.0"},
+        "paths": {},
+    }
+
+    def test_validate_spec(self):
+        with pytest.warns(DeprecationWarning) as record:
+            validate_spec(self.spec)
+
+        assert record[0].filename == __file__
+
+    def test_validate_spec_validator_param(self):
+        with pytest.warns(DeprecationWarning) as record:
+            validate_spec(self.spec, validator=openapi_v30_spec_validator)
+
+        filenames = [
+            warning.filename
+            for warning in record
+            if "validator parameter" in str(warning.message)
+        ]
+        assert filenames == [__file__]
+
+    def test_validate_spec_url(self, factory):
+        spec_url = factory.spec_file_url("data/v3.0/petstore.yaml")
+
+        with pytest.warns(DeprecationWarning) as record:
+            validate_spec_url(spec_url)
+
+        assert record[0].filename == __file__
+
+    def test_spec_validator_spec_url_param(self):
+        with pytest.warns(
+            DeprecationWarning, match="spec_url parameter"
+        ) as record:
+            OpenAPIV30SpecValidator(self.spec, spec_url="file:///spec.yaml")
+
+        assert record[0].filename == __file__

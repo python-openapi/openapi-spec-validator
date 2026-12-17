@@ -2,7 +2,7 @@
 Guidance for coding agents working in `openapi-spec-validator`.
 
 ## Project Snapshot
-- Language: Python (3.10-3.14)
+- Language: Python (3.10-3.15)
 - Tooling: Poetry, pytest, mypy, black, isort, flake8, deptry, pre-commit, tox
 - Main package: `openapi_spec_validator/`
 - Tests: `tests/integration/`, `tests/bench/`
@@ -89,7 +89,7 @@ Guidance for coding agents working in `openapi-spec-validator`.
 - If behavior changes, add/adjust tests in the same PR.
 
 ## CI Expectations
-- Main CI test workflow runs on Python 3.10-3.14 and ubuntu/windows.
+- Main CI test workflow runs on Python 3.10-3.15 and ubuntu/windows.
 - Core checks are:
   1. `poetry run pytest`
   2. `poetry run mypy`
