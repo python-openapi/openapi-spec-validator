@@ -7,6 +7,8 @@ from collections.abc import Iterator
 from collections.abc import Mapping
 from typing import cast
 
+from referencing.exceptions import Unresolvable
+
 from jsonschema.exceptions import ValidationError
 from jsonschema.protocols import Validator
 from jsonschema_path.handlers import default_handlers
@@ -72,11 +74,17 @@ class SpecValidator:
         self._cached_errors: CachedIterable[ValidationError] | None = None
 
     def validate(self) -> None:
-        for err in self.iter_errors():
-            raise err
+        try:
+            for err in self.iter_errors():
+                raise err
+        except Unresolvable as exc:
+            raise ValidationError(str(exc)) from exc
 
     def is_valid(self) -> bool:
-        error = next(self.iter_errors(), None)
+        try:
+            error = next(self.iter_errors(), None)
+        except Unresolvable:
+            return False
         return error is None
 
     @property
