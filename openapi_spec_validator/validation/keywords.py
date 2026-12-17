@@ -629,6 +629,11 @@ class PathsValidator(KeywordValidator):
     def __call__(self, paths: SchemaPath) -> Iterator[ValidationError]:
         for url, path_item in paths.items():
             assert isinstance(url, str)
+            if url.startswith("/") and "?" in url:
+                yield OpenAPIValidationError(
+                    f"Path '{url}' must not contain a query string. "
+                    "Define query parameters instead."
+                )
             yield from self.path_validator(url, path_item)
 
 
