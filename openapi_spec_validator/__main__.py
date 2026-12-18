@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import sys
@@ -70,6 +71,42 @@ def print_validationerror(
             )
 
 
+def serialize_error(exc: ValidationError) -> dict[str, object]:
+    return {
+        "path": [
+            part if type(part) is int else str(part)
+            for part in exc.absolute_path
+        ],
+        "message": exc.message,
+    }
+
+
+def serialize_validationerror(
+    exc: ValidationError,
+    subschema_errors: str,
+    supports_subschema_details: bool,
+) -> dict[str, object]:
+    error = serialize_error(exc)
+    if supports_subschema_details and exc.context:
+        if subschema_errors == "all":
+            error["subschema_errors"] = [
+                serialize_error(detail) for detail in exc.context
+            ]
+        else:
+            match = best_match(exc.context)
+            if match is not None:
+                error["subschema_errors"] = [serialize_error(match)]
+    return error
+
+
+def print_json_failure(filename: str, status: str, exc: Exception) -> None:
+    print(
+        json.dumps(
+            {"filename": filename, "status": status, "message": str(exc)}
+        )
+    )
+
+
 def should_warn_deprecated() -> bool:
     return os.getenv("OPENAPI_SPEC_VALIDATOR_WARN_DEPRECATED", "1") != "0"
 
@@ -99,6 +136,12 @@ def main(args: Sequence[str] | None = None) -> None:
         default="first",
         help="""Control validation errors count. Defaults to "first", """
         """use "all" to get all validation errors.""",
+    )
+    parser.add_argument(
+        "--output-format",
+        choices=("text", "json"),
+        default="text",
+        help="Output format (default: text). JSON emits one object per line.",
     )
     parser.add_argument(
         "--errors",
@@ -131,6 +174,7 @@ def main(args: Sequence[str] | None = None) -> None:
         version=f"%(prog)s {__version__}",
     )
     args_parsed = parser.parse_args(args)
+    json_output = args_parsed.output_format == "json"
 
     subschema_errors = args_parsed.subschema_errors
     if args_parsed.deprecated_subschema_errors is not None:
@@ -163,7 +207,10 @@ def main(args: Sequence[str] | None = None) -> None:
         try:
             spec, base_uri = reader(filename)
         except Exception as exc:
-            print(exc)
+            if json_output:
+                print_json_failure(filename, "read_error", exc)
+            else:
+                print(exc)
             sys.exit(1)
 
         # choose the validator
@@ -181,42 +228,59 @@ def main(args: Sequence[str] | None = None) -> None:
         validator_cls = validators[args_parsed.schema]
 
         # validate
+        errors: list[ValidationError] = []
+        numbered_errors = False
         try:
             if args_parsed.validation_errors == "all":
                 if validator_cls is None:
                     validator_cls = get_validator_cls(spec)
                 validator = validator_cls(spec, base_uri=base_uri)
                 errors = list(validator.iter_errors())
-                if errors:
-                    for idx, err in enumerate(errors, start=1):
-                        print_validationerror(
-                            filename,
-                            err,
-                            subschema_errors,
-                            index=idx,
-                            supports_subschema_details=(
-                                supports_subschema_details
-                            ),
-                        )
-                    print(f"{filename}: {len(errors)} validation errors found")
-                    sys.exit(1)
-                print_ok(filename)
-                continue
-
-            validate(spec, base_uri=base_uri, cls=validator_cls)
+                numbered_errors = True
+            else:
+                validate(spec, base_uri=base_uri, cls=validator_cls)
         except ValidationError as exc:
-            print_validationerror(
-                filename,
-                exc,
-                subschema_errors,
-                supports_subschema_details=supports_subschema_details,
-            )
-            sys.exit(1)
+            errors = [exc]
         except Exception as exc:
-            print_error(filename, exc)
+            if json_output:
+                print_json_failure(filename, "error", exc)
+            else:
+                print_error(filename, exc)
             sys.exit(2)
+
+        if json_output:
+            print(
+                json.dumps(
+                    {
+                        "filename": filename,
+                        "status": "invalid" if errors else "valid",
+                        "errors": [
+                            serialize_validationerror(
+                                err,
+                                subschema_errors,
+                                supports_subschema_details,
+                            )
+                            for err in errors
+                        ],
+                    }
+                )
+            )
+        elif errors:
+            for idx, err in enumerate(errors, start=1):
+                print_validationerror(
+                    filename,
+                    err,
+                    subschema_errors,
+                    index=idx if numbered_errors else None,
+                    supports_subschema_details=supports_subschema_details,
+                )
+            if numbered_errors:
+                print(f"{filename}: {len(errors)} validation errors found")
         else:
             print_ok(filename)
+
+        if errors:
+            sys.exit(1)
 
 
 if __name__ == "__main__":

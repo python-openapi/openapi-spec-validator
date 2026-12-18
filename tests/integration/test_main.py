@@ -1,3 +1,4 @@
+import json
 import os
 from io import StringIO
 from unittest import mock
@@ -397,3 +398,114 @@ def test_version(capsys):
     out, err = capsys.readouterr()
     assert not err
     assert out.strip() == f"openapi-spec-validator {__version__}"
+
+
+def test_json_valid_input(capsys: pytest.CaptureFixture[str]) -> None:
+    filename = "./tests/integration/data/v3.0/petstore.yaml"
+
+    main(["--output-format", "json", filename])
+
+    out, err = capsys.readouterr()
+    assert not err
+    assert json.loads(out) == {
+        "filename": filename,
+        "status": "valid",
+        "errors": [],
+    }
+
+
+@pytest.mark.parametrize(("mode", "count"), [("first", 1), ("all", 2)])
+def test_json_validation_errors(
+    capsys: pytest.CaptureFixture[str], mode: str, count: int
+) -> None:
+    spec = StringIO("openapi: 3.0.0\ninfo: {}\npaths: {}\n")
+    with mock.patch("openapi_spec_validator.__main__.sys.stdin", spec):
+        with pytest.raises(SystemExit) as exc:
+            main(["--output-format=json", "--validation-errors", mode, "-"])
+
+    out, err = capsys.readouterr()
+    assert exc.value.code == 1
+    assert not err
+    report = json.loads(out)
+    assert report["filename"] == "stdin"
+    assert report["status"] == "invalid"
+    errors = report["errors"]
+    assert len(errors) == count
+    assert all(error["path"] == ["info"] for error in errors)
+    assert all("required" in error["message"] for error in errors)
+    if mode == "all":
+        for property_name in ("title", "version"):
+            assert any(property_name in error["message"] for error in errors)
+
+
+@pytest.mark.parametrize(("mode", "count"), [("best-match", 1), ("all", 2)])
+def test_json_subschema_errors(
+    capsys: pytest.CaptureFixture[str], mode: str, count: int
+) -> None:
+    filename = "./tests/integration/data/v3.0/missing-description.yaml"
+    with pytest.raises(SystemExit) as exc:
+        main(["--output-format=json", "--subschema-errors", mode, filename])
+
+    out, err = capsys.readouterr()
+    assert exc.value.code == 1
+    assert not err
+    (error,) = json.loads(out)["errors"]
+    uses_rust = uses_jsonschema_rs_backend()
+    response_key = 200 if uses_rust else "200"
+    assert error["path"] == ["paths", "/", "get", "responses", response_key]
+    if uses_rust:
+        assert "subschema_errors" not in error
+    else:
+        details = error["subschema_errors"]
+        assert len(details) == count
+        assert all(detail["path"] == error["path"] for detail in details)
+        assert any("'description'" in detail["message"] for detail in details)
+
+
+def test_json_stops_at_first_failing_input(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    valid = "./tests/integration/data/v3.0/petstore.yaml"
+    invalid = "./tests/integration/data/v3.0/missing-description.yaml"
+    with pytest.raises(SystemExit) as exc:
+        main(["--output-format=json", valid, invalid, valid])
+
+    out, err = capsys.readouterr()
+    assert exc.value.code == 1
+    assert not err
+    reports = [json.loads(line) for line in out.splitlines()]
+    assert [(report["filename"], report["status"]) for report in reports] == [
+        (valid, "valid"),
+        (invalid, "invalid"),
+    ]
+
+
+def test_json_read_error(capsys: pytest.CaptureFixture[str]) -> None:
+    filename = "i_dont_exist.yaml"
+    with pytest.raises(SystemExit) as exc:
+        main(["--output-format=json", filename])
+
+    out, err = capsys.readouterr()
+    assert exc.value.code == 1
+    assert not err
+    assert json.loads(out) == {
+        "filename": filename,
+        "status": "read_error",
+        "message": f"No such file: {filename}",
+    }
+
+
+def test_json_runtime_error(capsys: pytest.CaptureFixture[str]) -> None:
+    spec = StringIO("openapi: 9.0.0\n")
+    with mock.patch("openapi_spec_validator.__main__.sys.stdin", spec):
+        with pytest.raises(SystemExit) as exc:
+            main(["--output-format=json", "-"])
+
+    out, err = capsys.readouterr()
+    assert exc.value.code == 2
+    assert not err
+    assert json.loads(out) == {
+        "filename": "stdin",
+        "status": "error",
+        "message": "",
+    }
