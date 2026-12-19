@@ -339,6 +339,33 @@ class TestSpecValidatorIterErrors:
             "'invaldtype' is not of type 'integer'"
         )
 
+    def test_nested_default_value_error_path(self):
+        spec = {
+            "openapi": "3.0.0",
+            "info": {"title": "Test Api", "version": "0.0.1"},
+            "paths": {},
+            "components": {
+                "schemas": {
+                    "Counts": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "default": [1, "bad"],
+                    },
+                },
+            },
+        }
+
+        (error,) = OpenAPIV30SpecValidator(spec).iter_errors()
+
+        assert list(error.path) == [
+            "components",
+            "schemas",
+            "Counts",
+            "default",
+            1,
+        ]
+        assert list(error.schema_path) == ["items", "type"]
+
     def test_parameter_default_value_wrong_type(self):
         spec = {
             "openapi": "3.0.0",
@@ -378,6 +405,14 @@ class TestSpecValidatorIterErrors:
         assert errors_list[0].message == (
             "'invaldtype' is not of type 'integer'"
         )
+        assert list(errors_list[0].absolute_path) == [
+            "paths",
+            "/test/{param1}",
+            "parameters",
+            0,
+            "schema",
+            "default",
+        ]
 
     def test_parameter_default_value_wrong_type_swagger(self):
         spec = {
@@ -416,6 +451,14 @@ class TestSpecValidatorIterErrors:
         assert errors_list[0].message == (
             "'invaldtype' is not of type 'integer'"
         )
+        assert list(errors_list[0].absolute_path) == [
+            "paths",
+            "/test/",
+            "get",
+            "parameters",
+            0,
+            "default",
+        ]
 
     def test_parameter_default_value_with_reference(self):
         spec = {
