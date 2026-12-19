@@ -60,7 +60,11 @@ class ValueValidator(KeywordValidator):
                 _resolver=resolved.resolver,
                 format_checker=self.value_validator_format_checker,
             )
-            yield from value_validator.iter_errors(value)
+            for error in value_validator.iter_errors(value):
+                # The value validator reports paths relative to the default.
+                error.path.appendleft("default")
+                error.path.extendleft(reversed(schema.parts))
+                yield error
 
 
 class OpenAPIV30ValueValidator(ValueValidator):
