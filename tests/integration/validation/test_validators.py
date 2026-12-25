@@ -759,3 +759,39 @@ def test_validator_instance_garbage_collected():
     gc.collect()
 
     assert ref() is None
+
+
+@pytest.mark.parametrize(
+    "validator_cls, version",
+    [
+        (OpenAPIV30SpecValidator, "3.0.0"),
+        (OpenAPIV31SpecValidator, "3.1.0"),
+    ],
+)
+def test_self_referencing_composition_is_valid(validator_cls, version):
+    # issue 400: collecting property names never finished for this shape
+    spec = {
+        "openapi": version,
+        "info": {"title": "Test API", "version": "0.0.1"},
+        "paths": {},
+        "components": {
+            "schemas": {
+                "Constraint": {
+                    "type": "object",
+                    "oneOf": [{"$ref": "#/components/schemas/Equality"}],
+                    "properties": {"type": {"type": "string"}},
+                },
+                "Equality": {
+                    "allOf": [
+                        {"$ref": "#/components/schemas/Constraint"},
+                        {"type": "object"},
+                    ],
+                    "required": ["type"],
+                },
+            },
+        },
+    }
+
+    errors = list(validator_cls(SchemaPath.from_dict(spec)).iter_errors())
+
+    assert errors == []
