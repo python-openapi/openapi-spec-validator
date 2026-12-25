@@ -5,6 +5,7 @@ import warnings
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Mapping
+from typing import Any
 from typing import cast
 
 from jsonschema.exceptions import ValidationError
@@ -23,11 +24,61 @@ from openapi_spec_validator.validation.caches import CachedIterable
 from openapi_spec_validator.validation.decorators import unwraps_iter
 from openapi_spec_validator.validation.decorators import wraps_cached_iter
 from openapi_spec_validator.validation.decorators import wraps_errors
+from openapi_spec_validator.validation.exceptions import OpenAPIValidationError
 from openapi_spec_validator.validation.registries import (
     KeywordValidatorRegistry,
 )
 
 log = logging.getLogger(__name__)
+
+
+def _normalize_int_keys(
+    value: Any,
+    collisions: list[str],
+    _seen: set[int] | None = None,
+) -> Any:
+    """Convert integer mapping keys to strings.
+
+    YAML loaders parse unquoted response codes such as ``200:`` as
+    integer keys, while the JSON form of the same document has string
+    keys. Normalizing restores the JSON form before validation, so
+    pattern matching on keys does not raise ``TypeError``. The input
+    is not mutated, and unchanged values keep their identity.
+    """
+    if _seen is None:
+        _seen = set()
+    if isinstance(value, Mapping):
+        if id(value) in _seen:
+            return value
+        _seen.add(id(value))
+        normalized: dict[Any, Any] = {}
+        changed = False
+        for key, item in value.items():
+            new_key = str(key) if type(key) is int else key
+            new_item = _normalize_int_keys(item, collisions, _seen)
+            if new_key in normalized:
+                # The source mapping cannot hold duplicate keys, so
+                # this collision comes from integer key conversion.
+                collisions.append(str(new_key))
+                changed = True
+                continue
+            normalized[new_key] = new_item
+            if new_key != key or new_item is not item:
+                changed = True
+        _seen.discard(id(value))
+        return normalized if changed else value
+    if isinstance(value, (list, tuple)):
+        if id(value) in _seen:
+            return value
+        _seen.add(id(value))
+        items = [
+            _normalize_int_keys(item, collisions, _seen) for item in value
+        ]
+        _seen.discard(id(value))
+        if all(new is old for new, old in zip(items, value)):
+            return value
+        return type(value)(items)
+    return value
 
 
 class SpecValidator:
@@ -53,12 +104,25 @@ class SpecValidator:
             base_uri = spec_url
         self.base_uri = base_uri
 
+        self._key_collisions: list[str] = []
         if isinstance(schema, SchemaPath):
-            self.schema_path = schema
-            self.schema = schema.read_value()
+            raw_schema = schema.read_value()
+            normalized = _normalize_int_keys(raw_schema, self._key_collisions)
+            if normalized is raw_schema:
+                self.schema_path = schema
+                self.schema = raw_schema
+            else:
+                settings = OpenAPISpecValidatorSettings()
+                self.schema = normalized
+                self.schema_path = SchemaPath.from_dict(
+                    self.schema,
+                    base_uri=self.base_uri or schema.base_uri,
+                    handlers=self.resolver_handlers,
+                    resolved_cache_maxsize=settings.resolved_cache_maxsize,
+                )
         else:
             settings = OpenAPISpecValidatorSettings()
-            self.schema = schema
+            self.schema = _normalize_int_keys(schema, self._key_collisions)
             self.schema_path = SchemaPath.from_dict(
                 self.schema,
                 base_uri=self.base_uri,
@@ -89,6 +153,12 @@ class SpecValidator:
     @wraps_cached_iter
     @wraps_errors
     def _iter_errors(self) -> Iterator[ValidationError]:
+        for key in getattr(self, "_key_collisions", []):
+            yield OpenAPIValidationError(
+                f"Duplicate key {key!r} after converting integer "
+                "keys to strings"
+            )
+
         yield from self.schema_validator.iter_errors(self.schema)
 
         yield from self.root_validator(self.schema_path)
