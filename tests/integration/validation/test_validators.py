@@ -759,3 +759,92 @@ def test_validator_instance_garbage_collected():
     gc.collect()
 
     assert ref() is None
+
+
+class TestIntegerResponseCodeKeys:
+    """YAML loaders parse unquoted response codes as integer keys."""
+
+    @pytest.mark.parametrize(
+        "spec",
+        [
+            {
+                "openapi": "3.0.0",
+                "info": {"title": "Sample", "version": "1.0.0"},
+                "paths": {
+                    "/x": {"get": {"responses": {200: {"description": "ok"}}}}
+                },
+            },
+            {
+                "openapi": "3.1.0",
+                "info": {"title": "Sample", "version": "1.0.0"},
+                "paths": {
+                    "/x": {"get": {"responses": {200: {"description": "ok"}}}}
+                },
+            },
+            {
+                "swagger": "2.0",
+                "info": {"title": "Sample", "version": "1.0.0"},
+                "paths": {
+                    "/x": {"get": {"responses": {200: {"description": "ok"}}}}
+                },
+            },
+        ],
+    )
+    def test_integer_response_code_key_is_valid(self, spec):
+        from openapi_spec_validator import validate
+
+        validate(spec)
+
+    def test_integer_key_input_is_not_mutated(self):
+        spec = {
+            "openapi": "3.0.0",
+            "info": {"title": "Sample", "version": "1.0.0"},
+            "paths": {
+                "/x": {"get": {"responses": {200: {"description": "ok"}}}}
+            },
+        }
+        validator = OpenAPIV30SpecValidator(spec)
+
+        validator.validate()
+
+        responses = spec["paths"]["/x"]["get"]["responses"]
+        assert list(responses) == [200]
+
+    def test_integer_and_string_key_collision_is_validation_error(self):
+        spec = {
+            "openapi": "3.0.0",
+            "info": {"title": "Sample", "version": "1.0.0"},
+            "paths": {
+                "/x": {
+                    "get": {
+                        "responses": {
+                            200: {"description": "ok"},
+                            "200": {"description": "also ok"},
+                        }
+                    }
+                }
+            },
+        }
+        validator = OpenAPIV30SpecValidator(spec)
+
+        with pytest.raises(OpenAPIValidationError):
+            validator.validate()
+
+        assert not validator.is_valid()
+
+    def test_schema_path_base_uri_is_preserved(self):
+        spec = {
+            "openapi": "3.0.0",
+            "info": {"title": "Sample", "version": "1.0.0"},
+            "paths": {
+                "/x": {"get": {"responses": {200: {"description": "ok"}}}}
+            },
+        }
+        schema_path = SchemaPath.from_dict(
+            spec, base_uri="file:///tmp/spec.yaml"
+        )
+        validator = OpenAPIV30SpecValidator(schema_path)
+
+        validator.validate()
+
+        assert validator.schema_path.base_uri == "file:///tmp/spec.yaml"
