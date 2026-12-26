@@ -743,6 +743,35 @@ def test_validator_iter_errors_instance_caching():
     assert errors_1 == errors_2 == []
 
 
+def test_completed_error_replay_releases_cache_wrapper() -> None:
+    import gc
+    import weakref
+
+    validator = OpenAPIV30SpecValidator(
+        {
+            "openapi": "3.0.0",
+            "info": {"title": "Sample", "version": "1.0.0"},
+            "paths": {"/a": {"get": {}}, "/b": {"get": {}}},
+        }
+    )
+    first = validator.iter_errors()
+    error = next(first)
+    errors = list(validator.iter_errors())
+    assert len(errors) == 2
+    assert errors[0] is error
+    assert list(first) == errors[1:]
+    del first
+
+    assert validator._cached_errors is not None
+    ref = weakref.ref(validator._cached_errors)
+    replay = validator.iter_errors()
+    del validator
+    gc.collect()
+
+    assert ref() is None
+    assert list(replay) == errors
+
+
 def test_validator_instance_garbage_collected():
     import gc
     import weakref

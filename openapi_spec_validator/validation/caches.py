@@ -23,6 +23,8 @@ class CachedIterable(Iterable[T], Generic[T]):
         self.completed = False
 
     def __iter__(self) -> Iterator[T]:
+        if self.completed:
+            return iter(self.cache)
         return CachedIterator(self)
 
     def __next__(self) -> T:
