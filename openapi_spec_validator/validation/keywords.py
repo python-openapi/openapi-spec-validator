@@ -373,6 +373,18 @@ class ParameterValidator(KeywordValidator):
             yield from self.schema_validator(schema)
 
 
+class OpenAPIV3ParameterValidator(ParameterValidator):
+    @property
+    def content_validator(self) -> "ContentValidator":
+        return cast(ContentValidator, self.registry["content"])
+
+    def __call__(self, parameter: SchemaPath) -> Iterator[ValidationError]:
+        yield from super().__call__(parameter)
+
+        if "content" in parameter:
+            yield from self.content_validator(parameter / "content")
+
+
 class OpenAPIV2ParameterValidator(ParameterValidator):
     @property
     def default_validator(self) -> ValueValidator:
@@ -551,6 +563,26 @@ class OperationValidator(KeywordValidator):
         formatter = string.Formatter()
         path_params = [item[1] for item in formatter.parse(url)]
         return filter(None, path_params)
+
+
+class OpenAPIV3OperationValidator(OperationValidator):
+    @property
+    def content_validator(self) -> ContentValidator:
+        return cast(ContentValidator, self.registry["content"])
+
+    def __call__(
+        self,
+        url: str,
+        name: str,
+        operation: SchemaPath,
+        path_parameters: SchemaPath | None,
+    ) -> Iterator[ValidationError]:
+        yield from super().__call__(url, name, operation, path_parameters)
+
+        if "requestBody" in operation:
+            request_body = operation / "requestBody"
+            if "content" in request_body:
+                yield from self.content_validator(request_body / "content")
 
 
 class PathValidator(KeywordValidator):
