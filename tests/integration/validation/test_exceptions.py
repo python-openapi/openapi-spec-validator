@@ -3,6 +3,7 @@ import pytest
 from openapi_spec_validator import OpenAPIV2SpecValidator
 from openapi_spec_validator import OpenAPIV30SpecValidator
 from openapi_spec_validator import OpenAPIV31SpecValidator
+from openapi_spec_validator import OpenAPIV32SpecValidator
 from openapi_spec_validator.validation.exceptions import (
     DuplicateOperationIDError,
 )
@@ -378,6 +379,69 @@ class TestSpecValidatorIterErrors:
         assert errors_list[0].message == (
             "'invaldtype' is not of type 'integer'"
         )
+
+    @pytest.mark.parametrize(
+        "version,validator_class",
+        [
+            ("3.0.3", OpenAPIV30SpecValidator),
+            ("3.1.0", OpenAPIV31SpecValidator),
+            ("3.2.0", OpenAPIV32SpecValidator),
+        ],
+    )
+    def test_content_default_value_wrong_type(self, version, validator_class):
+        def content(default):
+            schema = {"type": "integer", "default": default}
+            return {"application/json": {"schema": schema}}
+
+        responses = {"200": {"description": "OK"}}
+        spec = {
+            "openapi": version,
+            "info": {
+                "title": "Test Api",
+                "version": "0.0.1",
+            },
+            "paths": {
+                "/test": {
+                    "get": {
+                        "parameters": [
+                            {
+                                "name": "param1",
+                                "in": "query",
+                                "content": content("parameter"),
+                            },
+                        ],
+                        "responses": responses,
+                    },
+                    "post": {
+                        "requestBody": {"content": content("body")},
+                        "responses": responses,
+                    },
+                    "put": {
+                        "requestBody": {
+                            "$ref": "#/components/requestBodies/Test",
+                        },
+                        "responses": responses,
+                    },
+                    "patch": {
+                        "requestBody": {"content": content(1)},
+                        "responses": responses,
+                    },
+                },
+            },
+            "components": {
+                "requestBodies": {
+                    "Test": {"content": content("reference")},
+                },
+            },
+        }
+
+        errors = validator_class(spec).iter_errors()
+
+        assert [error.message for error in errors] == [
+            "'parameter' is not of type 'integer'",
+            "'body' is not of type 'integer'",
+            "'reference' is not of type 'integer'",
+        ]
 
     def test_parameter_default_value_wrong_type_swagger(self):
         spec = {
