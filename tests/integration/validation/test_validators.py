@@ -584,6 +584,37 @@ def test_oas2_oas3_duplicate_top_level_tags_are_invalid(spec, validator_cls):
     assert any(err.message == "Duplicate tag name 'pets'" for err in errors)
 
 
+@pytest.mark.parametrize(
+    "version,validator_cls",
+    [
+        ("2.0", OpenAPIV2SpecValidator),
+        ("3.0.3", OpenAPIV30SpecValidator),
+        ("3.1.0", OpenAPIV31SpecValidator),
+        ("3.2.0", OpenAPIV32SpecValidator),
+    ],
+)
+def test_paths_extensions_are_not_path_items(
+    version: str, validator_cls: type[validators_module.SpecValidator]
+) -> None:
+    spec = {
+        "swagger" if version == "2.0" else "openapi": version,
+        "info": {"title": "Test Api", "version": "0.0.1"},
+        "paths": {
+            "x-description": "Pet operations",
+            "x-route/{id}": {"get": {"operationId": "listPets"}},
+            "x-route/{name}": {},
+            "/pets": {
+                "get": {
+                    "operationId": "listPets",
+                    "responses": {"200": {"description": "ok"}},
+                }
+            },
+        },
+    }
+
+    assert list(validator_cls(spec).iter_errors()) == []
+
+
 def _templated_paths_spec(version, paths):
     operation = {"responses": {"200": {"description": "ok"}}}
     path_items = {}
