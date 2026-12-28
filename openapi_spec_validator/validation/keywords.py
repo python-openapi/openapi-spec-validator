@@ -92,9 +92,19 @@ class SchemaValidator(KeywordValidator):
     def default_validator(self) -> ValueValidator:
         return cast(ValueValidator, self.registry["default"])
 
-    def _collect_properties(self, schema: SchemaPath) -> set[str]:
+    def _collect_properties(
+        self, schema: SchemaPath, visited: set[int] | None = None
+    ) -> set[str]:
         """Return *all* property names reachable from this schema."""
         props: set[str] = set()
+
+        # schemas can refer back to themselves through $ref
+        if visited is None:
+            visited = set()
+        schema_id = id(schema.read_value())
+        if schema_id in visited:
+            return props
+        visited.add(schema_id)
 
         if "properties" in schema:
             schema_props = (schema / "properties").keys()
@@ -103,13 +113,13 @@ class SchemaValidator(KeywordValidator):
         for kw in ("allOf", "anyOf", "oneOf"):
             if kw in schema:
                 for sub in schema / kw:
-                    props.update(self._collect_properties(sub))
+                    props.update(self._collect_properties(sub, visited))
 
         if "items" in schema:
-            props.update(self._collect_properties(schema / "items"))
+            props.update(self._collect_properties(schema / "items", visited))
 
         if "not" in schema:
-            props.update(self._collect_properties(schema / "not"))
+            props.update(self._collect_properties(schema / "not", visited))
 
         return props
 
