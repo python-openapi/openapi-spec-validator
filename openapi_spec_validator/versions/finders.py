@@ -16,6 +16,8 @@ class SpecVersionFinder:
         for v in self.versions:
             if v.keyword in spec:
                 version_str = spec[v.keyword]
+                if not isinstance(version_str, str):
+                    continue
                 m = self.pattern.match(version_str)
                 if m:
                     version = SpecVersion(**m.groupdict(), keyword=v.keyword)

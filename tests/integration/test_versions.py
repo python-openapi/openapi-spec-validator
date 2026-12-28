@@ -18,8 +18,10 @@ class TestGetSpecVersion:
             get_spec_version(spec)
 
     @pytest.mark.parametrize("keyword", ["swagger", "openapi"])
-    @pytest.mark.parametrize("version", ["x.y.z", "xyz2.0.0", "2.xyz0.0"])
-    def test_invalid(self, keyword, version):
+    @pytest.mark.parametrize(
+        "version", ["x.y.z", "xyz2.0.0", "2.xyz0.0", 2.0, None, []]
+    )
+    def test_invalid(self, keyword: str, version: object) -> None:
         spec = {
             keyword: version,
         }
