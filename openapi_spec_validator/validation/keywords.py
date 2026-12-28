@@ -629,6 +629,8 @@ class PathsValidator(KeywordValidator):
     def __call__(self, paths: SchemaPath) -> Iterator[ValidationError]:
         for url, path_item in paths.items():
             assert isinstance(url, str)
+            if url.startswith("x-"):
+                continue
             yield from self.path_validator(url, path_item)
 
 
@@ -644,6 +646,8 @@ class OpenAPIV3PathsValidator(PathsValidator):
         seen: dict[str, str] = {}
         for url, _ in paths.items():
             assert isinstance(url, str)
+            if url.startswith("x-"):
+                continue
             template = self.PATH_PARAMETER.sub("{}", url)
             if template in seen:
                 yield OpenAPIValidationError(
